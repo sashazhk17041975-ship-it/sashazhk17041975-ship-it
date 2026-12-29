@@ -1,0 +1,8 @@
+{
+  "name": "vin-oem-solocatalog-api",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-01-01",
+  "vars": {
+    "ALLOWED_ORIGINS": "https://sashazhk17041975-ship-it.github.io"
+  }
+}
