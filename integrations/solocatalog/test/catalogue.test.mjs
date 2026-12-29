@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogueUrl } from '../catalogue-routes.mjs';
 import { createHandler } from '../worker.mjs';
-import { createSoloCatalogClient } from '../../../docs/solocatalog-client.mjs';
+import { createSoloCatalogClient, vehicleSelection } from '../../../docs/solocatalog-client.mjs';
 const vin = 'JTNBF4FK0D3000000';
 const origin = 'https://sashazhk17041975-ship-it.github.io';
 const env = { SOLOCATALOG_API_KEY: 'test-key-not-real', ALLOWED_ORIGINS: origin };
@@ -64,4 +64,29 @@ test('client uses confirmed decode fields to request figures, details and applic
   assert.deepEqual(bodies.map(x => x.operation), ['figures', 'figureParts', 'applicability']);
   for (const body of bodies) { assert.equal(body.region, 'US'); assert.equal(body.groupCode, '283410'); }
   assert.throws(() => client.listFigures({ vin }), /каталог/);
+});
+
+
+test('ETKA region with a slash is one encoded component; no exact fitment is implied', async () => {
+  // Synthetic VIN; the user's actual identifier is not committed.
+  const vehicle = {
+    vin: 'TMB00000000000000', manufacturer: 'Škoda', model: 'Fabia', year: 2002,
+    engineCode: 'AZL', specificationStatus: 'candidate', source: 'etka', catalogueProvider: 'etka',
+    catalogueRegion: 'CZ/SVW', catalogueGroupCode: 'SK-R-225', catalogueModelId: 'SK-R-225',
+    catalogueAvailable: true, epcMatches: [],
+    catalogueNotice: 'Factory PR option codes are unknown. Check gearbox and PR option conditions before ordering.',
+  };
+  const expected = 'https://solocatalog.com/api/v1/catalogue/epc/CZ%2FSVW/SK-R-225/figures?vin=TMB00000000000000';
+  assert.equal(catalogueUrl({ operation: 'figures', region: vehicle.catalogueRegion, groupCode: vehicle.catalogueGroupCode, vin: vehicle.vin }), expected);
+  for (const region of ['CZ/../private', 'CZ//SVW', '/CZ', 'CZ%2FSVW']) assert.throws(() => catalogueUrl({ operation: 'figures', region, groupCode: 'SK-R-225', vin: vehicle.vin }));
+  const selection = vehicleSelection(vehicle);
+  assert.equal(selection.fitment, 'not_confirmed');
+  assert.equal(selection.status, 'candidate');
+  assert.match(selection.warning, /PR-коды/);
+  assert.equal(selection.catalogueNotice, vehicle.catalogueNotice);
+  assert.equal(vehicleSelection({}).fitment, 'not_confirmed');
+  const client = createSoloCatalogClient({ baseUrl: 'https://proxy.example.test', fetchImpl: async () => Response.json({ data: vehicle }) });
+  const decoded = await client.decodeVinDetails(vehicle.vin);
+  assert.equal(decoded.vehicle.catalogueModelId, 'SK-R-225');
+  assert.equal(decoded.selection.status, 'candidate');
 });

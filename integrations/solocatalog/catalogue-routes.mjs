@@ -1,7 +1,11 @@
 const ROOT = 'https://solocatalog.com';
 function segment(value, name) {
   const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  if (!text || text.length > 128 || ['.', '..'].includes(text) || /[\s/\\?#\u0000-\u001f]/.test(text)) throw new Error(`Проверьте поле ${name}.`);
+  if (!text || text.length > 128 || ['.', '..'].includes(text) || /[\s\\?#\u0000-\u001f]/.test(text)) throw new Error(`Проверьте поле ${name}.`);
+  if (name === 'region') {
+    // Provider example uses CZ/SVW as a single region value, not two URL segments.
+    if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(text)) throw new Error('Проверьте поле region.');
+  } else if (text.includes('/')) throw new Error(`Проверьте поле ${name}.`);
   return encodeURIComponent(text);
 }
 function vin(value) {

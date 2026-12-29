@@ -1,3 +1,13 @@
+export function vehicleSelection(vehicle) {
+  const status = vehicle?.specificationStatus || 'unknown';
+  return {
+    status,
+    fitment: 'not_confirmed',
+    warning: status === 'candidate' ? 'Подобран каталог-кандидат. Перед заказом проверьте условия применимости: двигатель, коробку передач и PR-коды.' : '',
+    catalogueNotice: typeof vehicle?.catalogueNotice === 'string' ? vehicle.catalogueNotice : '',
+  };
+}
+
 /** Public client; API keys belong only in the backend's environment. */
 export function createSoloCatalogClient({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
   let base;
@@ -18,7 +28,7 @@ export function createSoloCatalogClient({ baseUrl, fetchImpl = globalThis.fetch 
     const normalized = String(vin ?? '').toUpperCase().replace(/\s/g, '');
     if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(normalized)) throw new Error('VIN должен содержать 17 латинских букв и цифр без I, O, Q.');
     const result = await request('/api/solo/vin/decode', { vin: normalized, lang });
-    return { vehicle: result.data, usage: result.usage, cached: result.cached };
+    return { vehicle: result.data, selection: vehicleSelection(result.data), usage: result.usage, cached: result.cached };
   }
   function vehicleParams(vehicle) {
     if (!vehicle?.catalogueRegion || !vehicle?.catalogueGroupCode || !vehicle?.vin) throw new Error('Сначала расшифруйте VIN и выберите каталог автомобиля.');
