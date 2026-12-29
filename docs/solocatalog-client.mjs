@@ -5,17 +5,36 @@ export function createSoloCatalogClient({ baseUrl, fetchImpl = globalThis.fetch 
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
     throw new Error('Нужен HTTPS-адрес сервера без пути, ключей и параметров.');
   }
+  async function request(route, payload) {
+    const response = await fetchImpl(new URL(route, base), {
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || 'Ошибка запроса SoloCatalog.');
+    return { data: result.data, usage: result.usage ?? null, cached: result.cached === true };
+  }
+  async function decodeVinDetails(vin, lang = 'en') {
+    const normalized = String(vin ?? '').toUpperCase().replace(/\s/g, '');
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(normalized)) throw new Error('VIN должен содержать 17 латинских букв и цифр без I, O, Q.');
+    const result = await request('/api/solo/vin/decode', { vin: normalized, lang });
+    return { vehicle: result.data, usage: result.usage, cached: result.cached };
+  }
+  function vehicleParams(vehicle) {
+    if (!vehicle?.catalogueRegion || !vehicle?.catalogueGroupCode || !vehicle?.vin) throw new Error('Сначала расшифруйте VIN и выберите каталог автомобиля.');
+    return { region: vehicle.catalogueRegion, groupCode: vehicle.catalogueGroupCode, vin: vehicle.vin };
+  }
+  const catalogue = payload => request('/api/solo/catalogue', payload);
   return {
-    async decodeVin(vin, lang = 'en') {
-      const normalized = String(vin ?? '').toUpperCase().replace(/\s/g, '');
-      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(normalized)) throw new Error('VIN должен содержать 17 латинских букв и цифр без I, O, Q.');
-      const response = await fetchImpl(new URL('/api/solo/vin/decode', base), {
-        method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vin: normalized, lang }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Ошибка запроса SoloCatalog.');
-      return result.data;
-    },
+    decodeVinDetails,
+    async decodeVin(vin, lang = 'en') { return (await decodeVinDetails(vin, lang)).vehicle; },
+    listToyotaModels: () => catalogue({ operation: 'toyotaModels' }),
+    listToyotaSpecifications: model => catalogue({ operation: 'toyotaSpecifications', model }),
+    listBmwModels: () => catalogue({ operation: 'bmwModels' }),
+    openBmwModel: modelId => catalogue({ operation: 'bmwOpenModel', modelId }),
+    searchBmwParts: (modelId, q) => catalogue({ operation: 'bmwSearchParts', modelId, q }),
+    listFigures: vehicle => catalogue({ operation: 'figures', ...vehicleParams(vehicle) }),
+    getFigureParts: (vehicle, figureNumber) => catalogue({ operation: 'figureParts', ...vehicleParams(vehicle), figureNumber }),
+    getPartApplicability: (vehicle, partId) => catalogue({ operation: 'applicability', ...vehicleParams(vehicle), partId }),
   };
 }

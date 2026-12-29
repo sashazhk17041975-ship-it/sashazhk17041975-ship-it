@@ -1,15 +1,24 @@
 SoloCatalog — подготовка серверного подключения
 
-Статус: реализован только POST /api/v1/vin/decode по примеру пользователя.
-Декодирование VIN не считается поиском OEM. Схема ответа провайдера ещё не
-подтверждена, поэтому адаптер сохраняет JSON без предположений о его полях.
+Статус: подготовлены расшифровка VIN и восемь GET-маршрутов каталога,
+предоставленных пользователем. На провайдере они ещё не проверены.
+Декодирование VIN не считается поиском OEM. Получен образец ответа: vin, manufacturer, model, catalogueRegion,
+catalogueGroupCode, productionDate, engine, figuresUrl. Адаптер сохраняет
+эти поля и любые дополнительные поля JSON без переименования.
 Рабочее приложение GitHub Pages не переключено на незавершённую интеграцию.
 
 Серверный маршрут:
 POST /api/solo/vin/decode
 Content-Type: application/json
 Body: {"vin":"JTNBF4FK0D3000000","lang":"en"}
-Ответ: {"provider":"solocatalog","data": <JSON провайдера>}
+Ответ: {"provider":"solocatalog","data": <JSON провайдера>,
+"usage":{"charged":1,"remaining":99,"remainingIsSnapshot":false},"cached":false}
+Поля charged и remaining читаются из X-Search-Charged / X-Search-Remaining.
+При отсутствии корректных заголовков значение null, а не выдуманный лимит.
+Успешные ответы повторно используются в памяти одного экземпляра на 2 минуты
+(до 100 ответов); одинаковые одновременные запросы объединяются. Кэш разделён
+по ключу и языку, ошибки не кэшируются. При ответе из кэша charged=0,
+remainingIsSnapshot=true: остаток не является свежим запросом баланса.
 
 Хранение ключа:
 SOLOCATALOG_API_KEY — секрет среды сервера, не файл в репозитории и не
@@ -21,7 +30,8 @@ Origin/CORS ограничивает браузеры, но не заменяе�
 
 Размещение:
 Папка подготовлена для Cloudflare Workers. Требуется собственный аккаунт.
-В панели Worker добавьте код worker.mjs, секрет SOLOCATALOG_API_KEY и
+При развёртывании загрузите worker.mjs вместе с catalogue-routes.mjs,
+добавьте секрет SOLOCATALOG_API_KEY и
 переменную ALLOWED_ORIGINS со значением из wrangler.jsonc.
 Публикация этого сервера пока не выполнялась.
 
@@ -31,11 +41,40 @@ baseUrl — фактический HTTPS-origin развёрнутого сер�
 Модуль пока не подключён к интерфейсу. GitHub Pages не исполняет этот сервер.
 
 Для завершения подбора OEM нужны:
-1. Пример JSON-ответа /api/v1/vin/decode (секреты удалить).
-2. Документированный запрос к группам/деталям либо поиску по названию детали.
+1. Пример ответа по figuresUrl из расшифровки VIN (список схем).
+2. Пример JSON-ответа выбранной схемы с деталями или поиска BMW по названию.
 3. Пример JSON-ответа с OEM-номером и применимостью.
 4. Активный доступ к API и размещённый сервер для хранения ключа.
 Неизвестные адреса запросов не угаданы; поддельные OEM не возвращаются.
 
 Проверка без ключа и запросов к провайдеру:
-node --test integrations/solocatalog/test/*.test.mjs
+node integrations/solocatalog/test/decode.test.mjs
+node integrations/solocatalog/test/catalogue.test.mjs
+
+Клиент decodeVinDetails(vin) возвращает {vehicle, usage, cached};
+decodeVin(vin) сохраняет совместимость и возвращает только vehicle.
+figuresUrl из примера: /api/v1/catalogue/epc/US/283410/figures?vin=...
+Его ответ ещё не предоставлен. Запросы к каталогу подготовлены;
+выделение OEM из ответа и показ деталей в интерфейсе пока не реализованы.
+
+МАРШРУТЫ КАТАЛОГА
+POST /api/solo/catalogue принимает JSON с полем operation.
+Поддержаны только операции из списка пользователя:
+- toyotaModels
+- toyotaSpecifications: model
+- bmwModels
+- bmwOpenModel: modelId
+- bmwSearchParts: modelId, q
+- figures: region, groupCode, vin
+- figureParts: region, groupCode, figureNumber, vin
+- applicability: region, groupCode, partId
+Сервер сам строит адрес на solocatalog.com. Произвольный URL не принимается.
+Операция каталога возвращает {provider, data, usage, cached}, как decode.
+
+Клиентские методы:
+listToyotaModels(), listToyotaSpecifications(model), listBmwModels(),
+openBmwModel(modelId), searchBmwParts(modelId, q), listFigures(vehicle),
+getFigureParts(vehicle, figureNumber), getPartApplicability(vehicle, partId).
+vehicle — JSON-ответ decode с vin, catalogueRegion и catalogueGroupCode.
+Пока неизвестна схема JSON со схемами, названиями деталей и OEM-номерами;
+ключи этих полей не угаданы и рабочий интерфейс на них не переключён.
