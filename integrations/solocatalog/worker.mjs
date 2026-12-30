@@ -82,6 +82,11 @@ export function createHandler(fetchImpl = globalThis.fetch, { now = Date.now, ca
           ...(body ? { body } : {}),
         });
         if (!response.ok) {
+          const detail = await response.json().catch(() => null);
+          if (typeof detail?.error === 'string' && /^Unknown catalogue operation\.?$/i.test(detail.error)) {
+            return { status: 422, payload: { error: 'SOLOCATALOG_ROUTE_UNSUPPORTED', upstreamStatus: response.status,
+              message: 'SoloCatalog не поддержал этот маршрут каталога. Нужен подтверждённый адрес запроса; повторный decode VIN не требуется.' } };
+          }
           const status = response.status === 429 ? 429 : response.status >= 400 && response.status < 500 && ![401, 403].includes(response.status) ? 422 : 502;
           return { status, payload: { error: 'SOLOCATALOG_REQUEST_FAILED', upstreamStatus: response.status, message: 'SoloCatalog отклонил запрос. Проверьте доступ и лимиты в кабинете.' } };
         }

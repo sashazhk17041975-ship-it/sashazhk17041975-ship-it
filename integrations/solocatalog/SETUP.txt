@@ -82,8 +82,16 @@ vehicle — JSON-ответ decode с vin, catalogueRegion и catalogueGroupCode
 ETKA / VW Group:
 Получен реальный ответ для Škoda с catalogueRegion CZ/SVW и
 catalogueGroupCode SK-R-225. Значение региона кодируется целиком: CZ%2FSVW.
-Поддержка именно этого EPC-маршрута со стороны SoloCatalog ещё не проверена.
+Реальная проверка пользователем EPC-маршрута для CZ/SVW вернула
+Unknown catalogue operation. Этот адрес не считается рабочим ETKA API.
 В ответе нет figuresUrl; модели Toyota/BMW к Škoda автоматически не применяются.
 При specificationStatus=candidate клиент передаёт предупреждение о проверке
 двигателя, коробки и PR-кодов. catalogueNotice сохраняется без потерь;
 расшифровка VIN не считается подтверждением применимости конкретной детали.
+
+ETKA: текущий блокер
+Если decode помечен catalogueProvider/source=etka и не содержит figuresUrl,
+браузерный клиент останавливает автоматический переход к EPC-маршруту.
+Нужен подтверждённый раздел SoloCatalog API для VW Group/ETKA либо ссылка
+на схемы, возвращённая самим сервисом. Ошибка Unknown catalogue operation
+отличается от ошибок авторизации и лимитов, автоматического повтора decode нет.

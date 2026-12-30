@@ -90,3 +90,27 @@ test('ETKA region with a slash is one encoded component; no exact fitment is imp
   assert.equal(decoded.vehicle.catalogueModelId, 'SK-R-225');
   assert.equal(decoded.selection.status, 'candidate');
 });
+
+
+test('ETKA decode without a figure link cannot trigger the rejected EPC route automatically', () => {
+  let calls = 0;
+  const client = createSoloCatalogClient({ baseUrl: 'https://proxy.example.test', fetchImpl: async () => { calls++; throw Error('must not fetch'); } });
+  const vehicle = { vin, source: 'etka', catalogueProvider: 'etka', catalogueRegion: 'CZ/SVW', catalogueGroupCode: 'SK-R-225' };
+  assert.throws(() => client.listFigures(vehicle), /ETKA/);
+  assert.throws(() => client.getFigureParts(vehicle, '1001'), /ETKA/);
+  assert.throws(() => client.getPartApplicability(vehicle, 'part_123'), /ETKA/);
+  assert.equal(calls, 0);
+});
+
+test('unknown catalogue operation is classified without retry or charging another decode', async () => {
+  let calls = 0;
+  const handler = createHandler(async () => { calls++; return Response.json({ error: 'Unknown catalogue operation.' }, { status: 404 }); });
+  const request = new Request('https://proxy.example.test/api/solo/catalogue', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operation: 'figures', region: 'CZ/SVW', groupCode: 'SK-R-225', vin }),
+  });
+  const response = await handler(request, env);
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).error, 'SOLOCATALOG_ROUTE_UNSUPPORTED');
+  assert.equal(calls, 1);
+});

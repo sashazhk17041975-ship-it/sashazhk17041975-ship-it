@@ -31,6 +31,9 @@ export function createSoloCatalogClient({ baseUrl, fetchImpl = globalThis.fetch 
     return { vehicle: result.data, selection: vehicleSelection(result.data), usage: result.usage, cached: result.cached };
   }
   function vehicleParams(vehicle) {
+    if ((vehicle?.catalogueProvider === 'etka' || vehicle?.source === 'etka') && !vehicle?.figuresUrl) {
+      throw new Error('Для этого каталога ETKA маршрут схем не подтверждён. Нужна документация SoloCatalog для VW Group/ETKA; повторять расшифровку VIN не требуется.');
+    }
     if (!vehicle?.catalogueRegion || !vehicle?.catalogueGroupCode || !vehicle?.vin) throw new Error('Сначала расшифруйте VIN и выберите каталог автомобиля.');
     return { region: vehicle.catalogueRegion, groupCode: vehicle.catalogueGroupCode, vin: vehicle.vin };
   }
